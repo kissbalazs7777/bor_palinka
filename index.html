@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <title>Bor- és Pálinkaverseny Nevezés</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 30px; background: #f9f9f9; max-width: 700px; margin: auto; }
+        label { display: block; margin: 15px 0 5px; font-weight: bold; }
+        select, input, textarea { width: 100%; padding: 10px; font-size: 16px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        .hidden { display: none !important; }
+        button { padding: 12px 20px; background: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; margin-top: 20px; }
+        button:hover { background: #45a049; }
+        #summaryModal, #entryModal {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: white; padding: 25px; border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            z-index: 1001; width: 90%; max-width: 600px; max-height: 90vh; overflow-y: auto;
+        }
+        #overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6); z-index: 1000; display: none;
+        }
+        #grape_varieties_container, #palinka_fruits_container { margin: 10px 0; }
+        #grape_varieties_container > div, #palinka_fruits_container > div { margin: 6px 0; }
+        #grape_message, #palinka_fruit_message { color: #d32f2f; font-size: 14px; margin-top: 8px; font-weight: bold; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        .close-btn { font-size: 32px; cursor: pointer; color: #777; }
+        .close-btn:hover { color: #000; }
+    </style>
+</head>
+<body>
+<h2>Nevezési Űrlap</h2>
+<!-- Személyes adatok – mindig látható -->
+<div id="personalInfo">
+    <label>Keresztnév: <span style="color:red">*</span></label>
+    <input type="text" id="first_name" required>
+   
+    <label>Vezetéknév: <span style="color:red">*</span></label>
+    <input type="text" id="last_name" required>
+   
+    <label>Középső név (opcionális):</label>
+    <input type="text" id="middle_name">
+   
+    <label>Email (opcionális):</label>
+    <input type="email" id="email">
+   
+    <label>Telefon (opcionális):</label>
+    <input type="tel" id="phone">
+   
+    <label>Megjegyzés (opcionális):</label>
+    <textarea id="notes" rows="3"></textarea>
+</div>
+<button type="button" id="addEntryBtn" onclick="openEntryModal();">Új nevezés hozzáadása</button>
+
+<!-- Nevezési modal -->
+<div id="overlay" onclick="closeEntryModal();"></div>
+<div id="entryModal" class="hidden">
+    <div class="modal-header">
+        <h3>Nevezési adatok</h3>
+        <span class="close-btn" onclick="closeEntryModal();">×</span>
+    </div>
+
+    <!-- BOR ÚTVONAL -->
+    <label id="competitionLabel" class="hidden">Verseny:</label>
+    <select id="competition" class="hidden" onchange="resetAfter('competition'); loadDropdown('category');"></select>
+   
+    <label id="categoryLabel" class="hidden">Főkategória:</label>
+    <select id="category" class="hidden" onchange="resetAfter('category'); determinePath();"></select>
+   
+    <label id="wine_colorLabel" class="hidden">Bor színe:</label>
+    <select id="wine_color" class="hidden" onchange="resetAfter('wine_color'); loadDropdown('wine_type', this.value);"></select>
+   
+    <label id="wine_typeLabel" class="hidden">Bor típusa:</label>
+    <select id="wine_type" class="hidden" onchange="resetAfter('wine_type'); loadGrapes(this.value);"></select>
+   
+    <label id="grape_varietyLabel" class="hidden">Szőlőfajta(k):</label>
+    <div id="grape_varieties_container" class="hidden"></div>
+    <div id="grape_message" class="hidden">Legalább kettő szőlőfajtát válassz ki! (Vagy válaszd az egyfajtás típust, ha csak egyet szeretnél.)</div>
+
+    <!-- PÁLINKA ÚTVONAL -->
+    <label id="palinka_main_typeLabel" class="hidden">Pálinka fő típusa:</label>
+    <select id="palinka_main_type" class="hidden" onchange="resetAfter('palinka_main_type'); loadPalinkaSubType(this.value);"></select>
+   
+    <label id="palinka_sub_typeLabel" class="hidden">Pálinka altípusa:</label>
+    <select id="palinka_sub_type" class="hidden" onchange="resetAfter('palinka_sub_type'); loadPalinkaFruits();"></select>
+   
+    <label id="palinka_fruitLabel" class="hidden">Gyümölcs(ök):</label>
+    <div id="palinka_fruits_container" class="hidden"></div>
+    <div id="palinka_fruit_message" class="hidden">Legalább kettő gyümölcsöt válassz ki! (Vegyes esetén)</div>
+   
+    <label id="vintageLabel" class="hidden">Évjárat:</label>
+    <select id="vintage" class="hidden" onchange="resetAfter('vintage'); showBarrelOptions();"></select>
+   
+    <label id="aged_in_barrelLabel" class="hidden">Hordóban érlelt?</label>
+    <select id="aged_in_barrel" class="hidden" onchange="toggleBarrelMonths();">
+        <option value="">Válassz...</option>
+        <option value="1">Igen</option>
+        <option value="0">Nem</option>
+    </select>
+   
+    <label id="barrel_monthsLabel" class="hidden">Hordós hónapok (1–24):</label>
+    <input type="number" id="barrel_months" class="hidden" min="1" max="24">
+   
+    <label id="alcohol_categoryLabel" class="hidden">Alkohol kategória:</label>
+    <select id="alcohol_category" class="hidden" onchange="showSubmitBtn();"></select>
+    <button type="button" id="submitBtn" class="hidden" onclick="showSummary();">Elküldés</button>
+</div>
+
+<!-- Összegzés modal -->
+<div id="summaryModal" class="hidden">
+    <div class="modal-header">
+        <h3>Összegzés</h3>
+        <span class="close-btn" onclick="closeSummaryModal();">×</span>
+    </div>
+    <div id="summaryContent"></div>
+    <button onclick="confirmSubmit();">Nevezés véglegesítése</button>
+    <button onclick="closeSummaryModal();">Módosítás</button>
+</div>
+
+<script>
+// ==================== GLOBÁLIS VÁLTOZÓK ====================
+let currentPath = 'wine';
+
+// ==================== SEGÉDFÜGGVÉNYEK ====================
+async function loadDropdown(targetId, parentValue = null) {
+    const select = document.getElementById(targetId);
+    const label = document.getElementById(targetId + 'Label');
+    if (!select || !label) return;
+    select.innerHTML = '<option value="">Betöltés...</option>';
+    label.classList.remove('hidden');
+    select.classList.remove('hidden');
+    let config = getConfig(targetId, parentValue);
+    let url = `dropdown.php?action=get_options&table=${config.table}&value=${config.value}&text=${config.text}&order=${config.order}`;
+    if (config.where && config.where_value !== undefined) {
+        url += `&where=${config.where}&where_value=${config.where_value}`;
+    } else if (config.where) {
+        url += `&where=${config.where}&where_value=${parentValue}`;
+    }
+    if (config.filter) {
+        url += `&filter=${encodeURIComponent(config.filter)}`;
+    }
+    try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.error) {
+            select.innerHTML = '<option value="">Hiba: ' + data.error + '</option>';
+            return;
+        }
+        select.innerHTML = '<option value="">Válassz...</option>';
+        data.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = item.value;
+            opt.textContent = item.text;
+            select.appendChild(opt);
+        });
+        if (targetId === 'competition' && data.length === 1) {
+            select.value = data[0].value;
+            label.classList.add('hidden');
+            select.classList.add('hidden');
+            loadDropdown('category');
+        }
+    } catch (err) {
+        select.innerHTML = '<option value="">Hiba történt</option>';
+        console.error(err);
+    }
+}
+
+function getConfig(targetId, parentValue) {
+    const configs = {
+        competition: { table: 'competitions', value: 'id', text: 'name', order: 'name', filter: 'obsolete = 0' },
+        category: { table: 'categories', value: 'id', text: 'name', order: 'name' },
+        wine_color: { table: 'wine_colors', value: 'id', text: 'name', order: 'name', where: 'category_id', where_value: parentValue },
+        wine_type: { table: 'wine_types', value: 'id', text: 'name', order: 'name' },
+        grape_variety: { table: 'grape_varieties', value: 'id', text: 'name', order: 'name', where: 'wine_color_id', where_value: document.getElementById('wine_color')?.value || '' },
+        vintage: { table: 'vintages', value: 'id', text: 'year', order: 'year DESC' },
+        alcohol_category: { table: (currentPath === 'palinka') ? 'palinka_alcohol_categories' : 'alcohol_categories', value: 'id', text: 'name', order: 'name' },
+        palinka_main_type: { table: 'palinka_main_types', value: 'id', text: 'name', order: 'name' },
+        palinka_sub_type: { table: 'palinka_sub_types', value: 'id', text: 'name', order: 'name', where: 'main_type_id', where_value: parentValue }
+    };
+    return configs[targetId] || {};
+}
+
+// ==================== PÁLINKA ÚTVONAL – JAVÍTOTT ====================
+async function loadPalinkaSubType(mainId) {
+    await loadDropdown('palinka_sub_type', mainId);
+    const subSel = document.getElementById('palinka_sub_type');
+    if (subSel.options.length <= 1) {
+        document.getElementById('palinka_sub_typeLabel').classList.add('hidden');
+        subSel.classList.add('hidden');
+        loadPalinkaFruits();
+    }
+}
+
+async function loadPalinkaFruits() {
+    const container = document.getElementById('palinka_fruits_container');
+    const label = document.getElementById('palinka_fruitLabel');
+    const message = document.getElementById('palinka_fruit_message');
+    container.innerHTML = '';
+    container.classList.add('hidden');
+    label.classList.add('hidden');
+    message.classList.add('hidden');
+
+    const mainSel = document.getElementById('palinka_main_type');
+    const mainText = mainSel.value ? mainSel.options[mainSel.selectedIndex].text.trim() : '';
+    const subSel = document.getElementById('palinka_sub_type');
+    const subValue = subSel.value || null;
+    const subText = subValue ? subSel.options[subSel.selectedIndex].text.trim() : '';
+
+    const isSzolo = subText === 'Szőlő';
+    const isVegyes = mainText === 'Vegyes';
+    const isBorpArlatNonSzolo = mainText === 'Borpárlat' && !isSzolo;
+
+    if (isBorpArlatNonSzolo) {
+        loadDropdown('vintage');
+        return;
+    }
+
+    label.classList.remove('hidden');
+    container.classList.remove('hidden');
+
+    // ====================== DIÓ – JAVÍTOTT SZŰRÉS (felhasználó javaslata) ======================
+    if (mainText === 'Dió') {
+        const filterStr = "sub_type_id IS NULL AND is_wild = 0";
+        const url = `dropdown.php?action=get_options&table=palinka_fruits&value=id&text=name&order=name&filter=${encodeURIComponent(filterStr)}`;
+        try {
+            const res = await fetch(url);
+            const data = await res.json();
+            if (data.length > 0) {
+                const select = document.createElement('select');
+                select.id = 'palinka_fruit_single';
+                select.disabled = true;
+                const opt = document.createElement('option');
+                opt.value = data[0].value;
+                opt.textContent = data[0].text;   // most biztosan "Dió" lesz
+                select.appendChild(opt);
+                select.value = data[0].value;
+                container.appendChild(select);
+            }
+        } catch (e) {}
+        loadDropdown('vintage');
+        return;
+    }
+
+    // ====================== VEGYES – MINDEN gyümölcs a palinka_fruits táblából + szőlők ======================
+    if (isVegyes) {
+        let fruitsData = [];
+        let grapesData = [];
+
+        // 1. Minden palinka_fruit (csonthéjas, almatermésű, vad, dió – nincs szűrés!)
+        let urlF = `dropdown.php?action=get_options&table=palinka_fruits&value=id&text=name&order=name`;
+        try {
+            const resF = await fetch(urlF);
+            const j = await resF.json();
+            if (!j.error) fruitsData = j;
+        } catch (e) {}
+
+        // 2. Minden szőlőfajta
+        let urlG = `dropdown.php?action=get_options&table=grape_varieties&value=id&text=name&order=name`;
+        try {
+            const resG = await fetch(urlG);
+            const j = await resG.json();
+            if (!j.error) grapesData = j;
+        } catch (e) {}
+
+        // Fruits checkboxok (most már biztosan benne vannak a csonthéjasok és almatermésűek is)
+        fruitsData.forEach(item => {
+            const div = document.createElement('div');
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.value = 'f_' + item.value;
+            cb.id = 'pal_fruit_f_' + item.value;
+            cb.onchange = updatePalinkaFruitMessage;
+            const lbl = document.createElement('label');
+            lbl.htmlFor = cb.id;
+            lbl.textContent = item.text;
+            div.appendChild(cb);
+            div.appendChild(lbl);
+            container.appendChild(div);
+        });
+
+        // Szőlők checkboxok
+        grapesData.forEach(item => {
+            const div = document.createElement('div');
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.value = 'g_' + item.value;
+            cb.id = 'pal_fruit_g_' + item.value;
+            cb.onchange = updatePalinkaFruitMessage;
+            const lbl = document.createElement('label');
+            lbl.htmlFor = cb.id;
+            lbl.textContent = `Szőlő: ${item.text}`;
+            div.appendChild(cb);
+            div.appendChild(lbl);
+            container.appendChild(div);
+        });
+
+        updatePalinkaFruitMessage();
+        loadDropdown('vintage');
+        return;
+    }
+
+    // ====================== NORMÁL ESET (egyetlen dropdown) – Vad most javítva ======================
+    let data = [];
+    const isGrapeMode = isSzolo;
+
+    if (isGrapeMode) {
+        const url = `dropdown.php?action=get_options&table=grape_varieties&value=id&text=name&order=name`;
+        try {
+            const res = await fetch(url);
+            const json = await res.json();
+            if (!json.error) data = json;
+        } catch (e) {}
+    } else {
+        let url = `dropdown.php?action=get_options&table=palinka_fruits&value=id&text=name&order=name`;
+        if (subValue) {
+            url += `&where=sub_type_id&where_value=${subValue}`;
+        } else if (mainText === 'Vad gyümölcs') {
+            // JAVÍTÁS: pontosan a felhasználó javaslata – kizárja a diót
+            const filterStr = "sub_type_id IS NULL AND is_wild = 1";
+            url += `&filter=${encodeURIComponent(filterStr)}`;
+        }
+        try {
+            const res = await fetch(url);
+            const json = await res.json();
+            if (!json.error) data = json;
+        } catch (e) {}
+    }
+
+    if (data.length === 0) {
+        label.classList.add('hidden');
+        container.classList.add('hidden');
+        loadDropdown('vintage');
+        return;
+    }
+
+    const select = document.createElement('select');
+    select.id = 'palinka_fruit_single';
+    select.innerHTML = '<option value="">Válassz gyümölcsöt...</option>';
+    data.forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item.value;
+        opt.textContent = item.text;
+        select.appendChild(opt);
+    });
+    container.appendChild(select);
+    loadDropdown('vintage');
+}
+
+function updatePalinkaFruitMessage() {
+    const checkedCount = document.querySelectorAll('#palinka_fruits_container input[type="checkbox"]:checked').length;
+    document.getElementById('palinka_fruit_message').classList.toggle('hidden', checkedCount >= 2);
+}
+
+// ==================== BOR ÚTVONAL (változatlan) ====================
+async function loadGrapes(wineTypeValue) {
+    const container = document.getElementById('grape_varieties_container');
+    const label = document.getElementById('grape_varietyLabel');
+    const message = document.getElementById('grape_message');
+    container.innerHTML = '';
+    container.classList.add('hidden');
+    label.classList.add('hidden');
+    message.classList.add('hidden');
+    if (!wineTypeValue) return;
+    const wineTypeText = document.getElementById('wine_type').options[document.getElementById('wine_type').selectedIndex]?.text.toLowerCase().trim();
+    const isCuvee = wineTypeText === 'cuvée' || wineTypeText.includes('keverék');
+    label.textContent = isCuvee ? 'Szőlőfajták (legalább 2):' : 'Szőlőfajta:';
+    label.classList.remove('hidden');
+    container.classList.remove('hidden');
+    let config = getConfig('grape_variety');
+    let url = `dropdown.php?action=get_options&table=${config.table}&value=${config.value}&text=${config.text}&order=${config.order}`;
+    if (config.where && config.where_value) {
+        url += `&where=${config.where}&where_value=${config.where_value}`;
+    }
+    try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.error) {
+            container.innerHTML = `<p style="color:red">Hiba: ${data.error}</p>`;
+            return;
+        }
+        if (isCuvee) {
+            data.forEach(item => {
+                const div = document.createElement('div');
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.value = item.value;
+                cb.id = 'grape_' + item.value;
+                cb.onchange = updateGrapeMessage;
+                const lbl = document.createElement('label');
+                lbl.htmlFor = cb.id;
+                lbl.textContent = item.text;
+                div.appendChild(cb);
+                div.appendChild(lbl);
+                container.appendChild(div);
+            });
+            updateGrapeMessage();
+        } else {
+            const select = document.createElement('select');
+            select.id = 'grape_single';
+            select.innerHTML = '<option value="">Válassz szőlőfajtát...</option>';
+            data.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item.value;
+                opt.textContent = item.text;
+                select.appendChild(opt);
+            });
+            container.appendChild(select);
+        }
+        loadDropdown('vintage');
+    } catch (err) {
+        container.innerHTML = '<p style="color:red">Betöltési hiba</p>';
+        console.error(err);
+    }
+}
+
+function updateGrapeMessage() {
+    const checkedCount = document.querySelectorAll('#grape_varieties_container input[type="checkbox"]:checked').length;
+    document.getElementById('grape_message').classList.toggle('hidden', checkedCount >= 2);
+}
+
+// ==================== ELÁGAZÁS & REJTÉS ====================
+function determinePath() {
+    const catSelect = document.getElementById('category');
+    if (!catSelect.value) return;
+    const catText = catSelect.options[catSelect.selectedIndex].text.toLowerCase();
+    const isPalinkaCat = catText.includes('pálinka') || catText.includes('palinka');
+    currentPath = isPalinkaCat ? 'palinka' : 'wine';
+    hideWinePathFields();
+    hidePalinkaPathFields();
+    if (isPalinkaCat) {
+        loadDropdown('palinka_main_type');
+    } else {
+        loadDropdown('wine_color', catSelect.value);
+    }
+}
+
+function hideWinePathFields() {
+    const ids = ['wine_colorLabel','wine_color','wine_typeLabel','wine_type','grape_varietyLabel','grape_varieties_container','grape_message'];
+    ids.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
+}
+
+function hidePalinkaPathFields() {
+    const ids = ['palinka_main_typeLabel','palinka_main_type','palinka_sub_typeLabel','palinka_sub_type','palinka_fruitLabel','palinka_fruits_container','palinka_fruit_message'];
+    ids.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
+}
+
+// ==================== MODAL & RESET (változatlan) ====================
+function openEntryModal() { resetEntryForm(); document.getElementById('entryModal').classList.remove('hidden'); document.getElementById('overlay').style.display = 'block'; loadDropdown('competition'); }
+function closeEntryModal() { document.getElementById('entryModal').classList.add('hidden'); document.getElementById('overlay').style.display = 'none'; resetEntryForm(); }
+
+function resetEntryForm() {
+    const order = ['competition','category','wine_color','wine_type','grape_varieties_container','palinka_main_type','palinka_sub_type','palinka_fruits_container','vintage','aged_in_barrel','barrel_months','alcohol_category','submitBtn'];
+    order.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (el.tagName === 'SELECT' || el.tagName === 'INPUT') el.value = '';
+        if (id === 'grape_varieties_container' || id === 'palinka_fruits_container') {
+            el.innerHTML = '';
+            const lblId = id === 'grape_varieties_container' ? 'grape_varietyLabel' : 'palinka_fruitLabel';
+            const msgId = id === 'grape_varieties_container' ? 'grape_message' : 'palinka_fruit_message';
+            document.getElementById(lblId).classList.add('hidden');
+            document.getElementById(msgId).classList.add('hidden');
+            el.classList.add('hidden');
+        } else if (id === 'barrel_months') {
+            el.value = '';
+            document.getElementById('barrel_monthsLabel').classList.add('hidden');
+            el.classList.add('hidden');
+        } else {
+            el.classList.add('hidden');
+            const lbl = document.getElementById(id + 'Label');
+            if (lbl) lbl.classList.add('hidden');
+        }
+    });
+}
+
+function resetAfter(fieldId) {
+    const order = ['competition','category','wine_color','wine_type','grape_varieties_container','palinka_main_type','palinka_sub_type','palinka_fruits_container','vintage','aged_in_barrel','barrel_months','alcohol_category','submitBtn'];
+    let start = order.indexOf(fieldId) + 1;
+    for (let i = start; i < order.length; i++) {
+        const id = order[i];
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (id === 'submitBtn') el.classList.add('hidden');
+        else if (id === 'grape_varieties_container' || id === 'palinka_fruits_container') {
+            el.innerHTML = '';
+            const lblId = id === 'grape_varieties_container' ? 'grape_varietyLabel' : 'palinka_fruitLabel';
+            const msgId = id === 'grape_varieties_container' ? 'grape_message' : 'palinka_fruit_message';
+            document.getElementById(lblId).classList.add('hidden');
+            document.getElementById(msgId).classList.add('hidden');
+            el.classList.add('hidden');
+        } else if (id === 'barrel_months') {
+            el.value = '';
+            document.getElementById('barrel_monthsLabel').classList.add('hidden');
+            el.classList.add('hidden');
+        } else {
+            el.value = '';
+            const lbl = document.getElementById(id + 'Label');
+            if (lbl) lbl.classList.add('hidden');
+            el.classList.add('hidden');
+        }
+    }
+}
+
+function showBarrelOptions() {
+    document.getElementById('aged_in_barrelLabel').classList.remove('hidden');
+    document.getElementById('aged_in_barrel').classList.remove('hidden');
+    document.getElementById('alcohol_categoryLabel').classList.remove('hidden');
+    document.getElementById('alcohol_category').classList.remove('hidden');
+    loadDropdown('alcohol_category');
+}
+
+function toggleBarrelMonths() {
+    const val = document.getElementById('aged_in_barrel').value;
+    const lbl = document.getElementById('barrel_monthsLabel');
+    const inp = document.getElementById('barrel_months');
+    if (val === '1') {
+        lbl.classList.remove('hidden');
+        inp.classList.remove('hidden');
+    } else {
+        lbl.classList.add('hidden');
+        inp.classList.add('hidden');
+        inp.value = '';
+    }
+}
+
+function showSubmitBtn() {
+    document.getElementById('submitBtn').classList.remove('hidden');
+}
+
+// ==================== ÖSSZEGZÉS, VALIDÁCIÓ, BEKÜLDÉS (változatlan) ====================
+function showSummary() {
+    const data = collectData();
+    if (!validateData(data)) return;
+
+    let summaryHTML = `
+        <p><b>Verseny:</b> ${getSelectedText('competition')}</p>
+        <p><b>Főkategória:</b> ${getSelectedText('category')}</p>
+    `;
+
+    if (currentPath === 'wine') {
+        const grapesText = getGrapesTextForSummary();
+        summaryHTML += `
+            <p><b>Bor színe:</b> ${getSelectedText('wine_color')}</p>
+            <p><b>Bor típusa:</b> ${getSelectedText('wine_type')}</p>
+            <p><b>Szőlőfajta(k):</b> ${grapesText}</p>
+        `;
+    } else {
+        const fruitsText = getPalinkaFruitsText();
+        const subShown = !document.getElementById('palinka_sub_typeLabel').classList.contains('hidden');
+        summaryHTML += `
+            <p><b>Pálinka fő típusa:</b> ${getSelectedText('palinka_main_type')}</p>
+            ${subShown ? `<p><b>Pálinka altípusa:</b> ${getSelectedText('palinka_sub_type')}</p>` : ''}
+            <p><b>Gyümölcs(ök):</b> ${fruitsText}</p>
+        `;
+    }
+
+    summaryHTML += `
+        <p><b>Évjárat:</b> ${getSelectedText('vintage')}</p>
+        <p><b>Hordóban érlelt:</b> ${document.getElementById('aged_in_barrel').value === '1' ? `Igen (${document.getElementById('barrel_months').value || '?'} hónap)` : 'Nem'}</p>
+        <p><b>Alkohol kategória:</b> ${getSelectedText('alcohol_category')}</p>
+        <hr>
+        <p><b>Név:</b> ${data.first_name} ${data.middle_name ? data.middle_name + ' ' : ''}${data.last_name}</p>
+        <p><b>Email:</b> ${data.email || '-'}</p>
+        <p><b>Telefon:</b> ${data.phone || '-'}</p>
+        <p><b>Megjegyzés:</b> ${data.notes || '-'}</p>
+    `;
+
+    document.getElementById('summaryContent').innerHTML = summaryHTML;
+    document.getElementById('summaryModal').classList.remove('hidden');
+}
+
+function getGrapesTextForSummary() {
+    const wineTypeText = document.getElementById('wine_type')?.options[document.getElementById('wine_type').selectedIndex]?.text.toLowerCase() || '';
+    const isCuvee = wineTypeText === 'cuvée' || wineTypeText.includes('keverék');
+    if (isCuvee) {
+        const checked = document.querySelectorAll('#grape_varieties_container input:checked');
+        return Array.from(checked).map(cb => cb.nextSibling.textContent).join(', ') || '-';
+    } else {
+        const sel = document.getElementById('grape_single');
+        return sel?.options[sel.selectedIndex]?.text || '-';
+    }
+}
+
+function getPalinkaFruitsText() {
+    const mainText = getSelectedText('palinka_main_type');
+    const isVegyes = mainText === 'Vegyes';
+    const subSel = document.getElementById('palinka_sub_type');
+    const subText = subSel && subSel.value ? subSel.options[subSel.selectedIndex].text.trim() : '';
+    const isSzolo = subText === 'Szőlő';
+
+    if (isVegyes) {
+        const checked = document.querySelectorAll('#palinka_fruits_container input:checked');
+        return Array.from(checked).map(cb => cb.nextSibling.textContent).join(', ') || '-';
+    } else if (isSzolo) {
+        const sel = document.getElementById('palinka_fruit_single');
+        return sel?.options[sel.selectedIndex]?.text || '-';
+    } else {
+        const sel = document.getElementById('palinka_fruit_single');
+        return sel?.options[sel.selectedIndex]?.text || '-';
+    }
+}
+
+function closeSummaryModal() {
+    document.getElementById('summaryModal').classList.add('hidden');
+}
+
+async function confirmSubmit() {
+    const data = collectData();
+    try {
+        const res = await fetch('submit_entry.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await res.json();
+        if (result.success) {
+            alert('Sikeresen rögzítve! Köszönjük a nevezést.');
+            document.getElementById('summaryModal').classList.add('hidden');
+            closeEntryModal();
+        } else {
+            alert('Hiba történt:\n' + (result.error || 'Ismeretlen hiba'));
+        }
+    } catch (err) {
+        alert('Kapcsolati hiba történt.');
+        console.error(err);
+    }
+}
+
+function collectData() {
+    const isPalinka = currentPath === 'palinka';
+    let grapes = [];
+    let palinkaFruits = [];
+
+    if (isPalinka) {
+        const mainText = getSelectedText('palinka_main_type');
+        const subSel = document.getElementById('palinka_sub_type');
+        const subText = subSel && subSel.value ? subSel.options[subSel.selectedIndex].text.trim() : '';
+        const isSzolo = subText === 'Szőlő';
+        const isVegyes = mainText === 'Vegyes';
+
+        if (isVegyes) {
+            const checked = document.querySelectorAll('#palinka_fruits_container input:checked');
+            checked.forEach(cb => {
+                const valStr = cb.value;
+                if (valStr.startsWith('g_')) {
+                    grapes.push(parseInt(valStr.substring(2)));
+                } else if (valStr.startsWith('f_')) {
+                    palinkaFruits.push(parseInt(valStr.substring(2)));
+                }
+            });
+        } else if (isSzolo) {
+            const single = document.getElementById('palinka_fruit_single');
+            if (single && single.value) grapes = [parseInt(single.value)];
+        } else {
+            const single = document.getElementById('palinka_fruit_single');
+            if (single && single.value) palinkaFruits = [parseInt(single.value)];
+        }
+    } else {
+        const wineTypeText = document.getElementById('wine_type')?.options[document.getElementById('wine_type').selectedIndex]?.text.toLowerCase() || '';
+        const isCuvee = wineTypeText === 'cuvée' || wineTypeText.includes('keverék');
+        if (isCuvee) {
+            grapes = Array.from(document.querySelectorAll('#grape_varieties_container input:checked')).map(cb => cb.value);
+        } else {
+            const single = document.getElementById('grape_single');
+            if (single?.value) grapes = [single.value];
+        }
+    }
+
+    return {
+        competition_id: document.getElementById('competition')?.value || null,
+        category_id: document.getElementById('category')?.value || null,
+        wine_color_id: !isPalinka ? document.getElementById('wine_color')?.value || null : null,
+        wine_type_id: !isPalinka ? document.getElementById('wine_type')?.value || null : null,
+        grapes: grapes,
+        palinka_fruits: palinkaFruits,
+        palinka_main_type_id: isPalinka ? document.getElementById('palinka_main_type')?.value || null : null,
+        palinka_sub_type_id: isPalinka ? document.getElementById('palinka_sub_type')?.value || null : null,
+        palinka_alcohol_category_id: isPalinka ? document.getElementById('alcohol_category')?.value || null : null,
+        alcohol_category_id: !isPalinka ? document.getElementById('alcohol_category')?.value || null : null,
+        vintage_id: document.getElementById('vintage')?.value || null,
+        aged_in_barrel: document.getElementById('aged_in_barrel')?.value || '0',
+        barrel_months: document.getElementById('barrel_months')?.value || null,
+        first_name: document.getElementById('first_name').value.trim(),
+        last_name: document.getElementById('last_name').value.trim(),
+        middle_name: document.getElementById('middle_name').value.trim() || null,
+        email: document.getElementById('email').value.trim() || null,
+        phone: document.getElementById('phone').value.trim() || null,
+        notes: document.getElementById('notes').value.trim() || null
+    };
+}
+
+function validateData(data) {
+    if (!data.first_name || !data.last_name) {
+        alert('Keresztnév és vezetéknév megadása kötelező!');
+        return false;
+    }
+
+    const isPalinka = currentPath === 'palinka';
+    if (isPalinka) {
+        const mainText = getSelectedText('palinka_main_type');
+        const subSel = document.getElementById('palinka_sub_type');
+        const subText = subSel && subSel.value ? subSel.options[subSel.selectedIndex].text.trim() : '';
+        const isSzolo = subText === 'Szőlő';
+        const isVegyes = mainText === 'Vegyes';
+
+        let selectedCount = 0;
+        if (isVegyes) {
+            selectedCount = document.querySelectorAll('#palinka_fruits_container input[type="checkbox"]:checked').length;
+        } else {
+            const single = document.getElementById('palinka_fruit_single');
+            selectedCount = (single && single.value) ? 1 : 0;
+        }
+
+        if ((isVegyes && selectedCount < 2) || (!isVegyes && selectedCount < 1)) {
+            alert(isVegyes ? 'Vegyes pálinka esetén legalább 2 gyümölcsöt kell választani!' : 'Kérlek válassz gyümölcsöt a pálinkához!');
+            return false;
+        }
+    } else {
+        const wineTypeText = document.getElementById('wine_type')?.options[document.getElementById('wine_type').selectedIndex]?.text.toLowerCase() || '';
+        const isCuvee = wineTypeText === 'cuvée' || wineTypeText.includes('keverék');
+        if (isCuvee) {
+            if (data.grapes.length < 2) {
+                alert('Cuvée esetén legalább 2 szőlőfajtát kell kiválasztani!');
+                return false;
+            }
+        } else {
+            if (data.grapes.length === 0) {
+                alert('Kérlek válassz ki egy szőlőfajtát!');
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+function getSelectedText(id) {
+    const el = document.getElementById(id);
+    return el?.options?.[el.selectedIndex]?.textContent || '-';
+}
+
+// Inicializálás
+window.onload = function() {};
+</script>
+</body>
+</html>
